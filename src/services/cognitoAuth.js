@@ -2,7 +2,7 @@
 const CONFIG = {
   domain: 'https://us-east-18tkl4u1lm.auth.us-east-1.amazoncognito.com',
   clientId: '40hkvlmk5fss41v205uh1ctuqg',
-  redirectUri: 'https://ufersa-resolve.luizeduardo.zangado.web.ufersa.dev.br/',
+  redirectUri: 'https://www.luizeduardo.zangado.web.ufersa.dev.br/',
   scopes: 'openid email profile',
 };
 const KEY = 'ufersa-cognito-session';
