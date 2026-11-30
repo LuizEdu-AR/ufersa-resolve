@@ -1,6 +1,6 @@
 import { getSession, getUser } from './cognitoAuth';
 
-const API_URL = 'https://rnmh827m6c.execute-api.us-east-1.amazonaws.com';
+const API_URL = 'https://api.luizeduardo.zangado.web.ufersa.dev.br';
 
 function authorizationToken() {
   // The HTTP API JWT authorizer accepts a Cognito ID token when the audience

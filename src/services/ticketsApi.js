@@ -1,6 +1,5 @@
 import { getAccessToken } from './cognitoAuth';
-const BASE = (import.meta.env.VITE_TICKETS_API_URL || 'https://3kf3jyj0aj.execute-api.us-east-1.amazonaws.com').replace(/\/$/, '');
-async function request(path, method='GET', body) {
+const BASE = (import.meta.env.VITE_TICKETS_API_URL || 'https://api.luizeduardo.zangado.web.ufersa.dev.br/gestao').replace(/\/+$/, '');async function request(path, method='GET', body) {
  const token=await getAccessToken();
  if(!token) throw new Error('Sessão expirada. Entre novamente.');
  const res=await fetch(BASE+path,{method,headers:{Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
