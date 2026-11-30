@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import AppLayout from './components/layout/AppLayout';
 import HomePage from './pages/HomePage';
 import AssistantPage from './pages/AssistantPage';
@@ -7,66 +7,19 @@ import NewRequestPage from './pages/NewRequestPage';
 import MyRequestsPage from './pages/MyRequestsPage';
 import ManagerDashboardPage from './pages/ManagerDashboardPage';
 import TicketDetailsPage from './pages/TicketDetailsPage';
-import { tickets as initialTickets } from './data/tickets';
-
-const pages = { perfil: ProfilePage, assistente: AssistantPage, inicio: HomePage, novo: NewRequestPage, meus: MyRequestsPage, painel: ManagerDashboardPage, detalhes: TicketDetailsPage };
-const STORAGE_KEY = 'ufersa-resolve-tickets';
-
-function routeFromHash() {
-  const value = window.location.hash.replace('#/', '');
-  const [page, protocol] = value.split('/');
-  return { page: pages[page] ? page : 'inicio', protocol: protocol ? decodeURIComponent(protocol) : null };
-}
-
-export default function App() {
-  const initialRoute = routeFromHash();
-  const [page, setPage] = useState(initialRoute.page);
-  const [selectedProtocol, setSelectedProtocol] = useState(initialRoute.protocol);
-  const [tickets, setTickets] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      return Array.isArray(saved) && saved.length ? saved : initialTickets;
-    } catch { return initialTickets; }
-  });
-
-  useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(tickets)); }, [tickets]);
-  useEffect(() => {
-    const onHashChange = () => {
-      const route = routeFromHash();
-      setPage(route.page); setSelectedProtocol(route.protocol);
-    };
-    window.addEventListener('hashchange', onHashChange);
-    if (!window.location.hash) window.history.replaceState(null, '', '#/inicio');
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
-
-  const navigate = (target, protocol = null) => {
-    const hash = protocol ? `#/${target}/${encodeURIComponent(protocol)}` : `#/${target}`;
-    if (window.location.hash === hash) { setPage(target); setSelectedProtocol(protocol); }
-    else window.location.hash = hash;
-  };
-
-  const createTicket = (form) => {
-    const year = new Date().getFullYear();
-    const existing = tickets.map(t => Number(String(t.protocol).split('-').pop().replace(/\D/g, '')) || 0);
-    const next = Math.max(148, ...existing) + 1;
-    const protocol = `#${year}-${String(next).padStart(4, '0')}`;
-    const icon = form.category === 'Climatização' ? 'climate' : form.category === 'Hidráulica' ? 'water' : 'electric';
-    const ticket = {
-      protocol, title: form.title.trim(), category: form.category,
-      location: `${form.building.trim()} • ${form.room.trim()}`,
-      campus: form.campus, description: form.description.trim(), priority: form.priority,
-      status: 'Aberto', icon, createdAt: new Date().toLocaleString('pt-BR'),
-      fileName: form.file?.name || null,
-      history: [{ status: 'Aberto', date: new Date().toLocaleString('pt-BR'), note: 'Solicitação registrada pelo usuário.' }]
-    };
-    setTickets(current => [ticket, ...current]);
-    return protocol;
-  };
-
-  const selectedTicket = useMemo(() => tickets.find(t => t.protocol === selectedProtocol), [tickets, selectedProtocol]);
-  const Page = pages[page] || HomePage;
-  return <AppLayout page={page} onNavigate={navigate}>
-    <Page onNavigate={navigate} tickets={tickets} ticket={selectedTicket} onCreateTicket={createTicket} />
-  </AppLayout>;
+import { isAdministrator } from './services/cognitoAuth';
+import * as api from './services/ticketsApi';
+const pages={perfil:ProfilePage,assistente:AssistantPage,inicio:HomePage,novo:NewRequestPage,meus:MyRequestsPage,painel:ManagerDashboardPage,detalhes:TicketDetailsPage};
+function routeFromHash(){const [page,id]=window.location.hash.replace('#/','').split('/');return {page:Object.hasOwn(pages,page)?page:'inicio',id:id?decodeURIComponent(id):null};}
+export default function App(){
+ const [route,setRoute]=useState(routeFromHash),[data,setData]=useState({key:'',tickets:[],ticket:null,error:''}),[revision,setRevision]=useState(0);
+ const admin=isAdministrator();
+ const {page,id}=route;
+ const key=`${page}/${id}/${revision}`;
+ const needsData=['inicio','meus','painel','detalhes'].includes(page);
+ useEffect(()=>{const handler=()=>setRoute(routeFromHash());window.addEventListener('hashchange',handler);if(!window.location.hash)window.history.replaceState(null,'','#/inicio');return()=>window.removeEventListener('hashchange',handler);},[]);
+ useEffect(()=>{let active=true;if(!needsData||(page==='painel'&&!admin))return; (async()=>{try{const result=page==='detalhes'?await api.getTicket(id):await (page==='painel'?api.listAdminTickets():api.listTickets());if(active)setData({key,tickets:Array.isArray(result)?result.map(api.normalizeTicket).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))):[],ticket:Array.isArray(result)?null:api.normalizeTicket(result),error:''});}catch(e){if(active)setData({key,tickets:[],ticket:null,error:e.message});}})();return()=>{active=false;};},[key,admin,needsData,page,id]);
+ const navigate=(target,id=null)=>{const hash=`#/${target}${id?'/'+encodeURIComponent(id):''}`;if(window.location.hash===hash)setRoute(routeFromHash());else window.location.hash=hash;};
+ const Page=pages[page];
+ return <AppLayout page={page} onNavigate={navigate}>{page==='painel'&&!admin?<section className="panel"><h3>Acesso exclusivo de administradores</h3></section>:needsData&&data.key!==key?<section className="panel" role="status">Carregando chamados...</section>:needsData&&data.error?<section className="panel" role="alert"><h3>Não foi possível carregar</h3><p>{data.error}</p><button className="ghost" onClick={()=>setRevision(v=>v+1)}>Tentar novamente</button></section>:<Page key={`${page}/${id}`} onNavigate={navigate} tickets={data.tickets} ticket={data.ticket} isAdmin={admin} onCreateTicket={api.createTicket} onChangeStatus={async(status,observation)=>{const result=await api.changeStatus(id,status,observation);setData(old=>({...old,ticket:api.normalizeTicket(result)}));}}/>}</AppLayout>;
 }

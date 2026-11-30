@@ -76,3 +76,8 @@ export function logout() {
   const params = new URLSearchParams({ client_id: CONFIG.clientId, logout_uri: CONFIG.redirectUri });
   window.location.assign(`${CONFIG.domain}/logout?${params}`);
 }
+
+export const isAdministrator = () => {
+  const groups = getUser()?.['cognito:groups'];
+  return Array.isArray(groups) && groups.includes('Administradores');
+};
